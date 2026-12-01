@@ -11,10 +11,8 @@ static constexpr uint32_t ACK_TIMEOUT_MS = 15;   // Czas oczekiwania na ACK
 struct __attribute__((packed)) DataFrame {
   uint8_t  sof;          // Identyfikacja początku ramki (0xAA)
   uint8_t  pairing_id;   // Parowanie urządzeń
-  uint8_t  frame_type;   // Typ ramki
+  uint8_t  frame_type_and_flags;   // Typ ramki i dodatkowe flagi
   uint16_t seq_num;      // Nr sekwencyjny
-  uint8_t  reserved;     // Rezerwa
-  uint8_t  flags;        // Flagi
   int16_t  joy_x;        // Joystick oś X (2 B)
   int16_t  joy_y;        // Joystick oś Y (2 B) -> razem 4 B
   uint8_t  buttons;      // 4 przyciski (np. bity 0..3)
@@ -24,13 +22,34 @@ struct __attribute__((packed)) DataFrame {
 struct __attribute__((packed)) AckFrame {
   uint8_t  sof;          // Identyfikacja początku ramki (0xAA)
   uint8_t  pairing_id;   // Parowanie urządzeń
-  uint8_t  frame_type;   // Typ ramki
+  uint8_t  frame_type_and_flags;   // Typ ramki i dodatkowe flagi
   uint16_t seq_num;      // Nr sekwencyjny potwierdzanej ramki
   uint8_t  reserved;     // Rezerwa
   uint8_t  status;       // Status (np. 0 = OK, 1 = CRC error)
   uint8_t  flags;        // Flagi
   uint8_t  crc8;         // CRC-8
 };
+
+
+struct __attribute__((packed)) Sample4BitFrame {
+  uint8_t nibble_pack; 
+};
+
+// Zapis dwóch 4-bitowych wartości 
+uint8_t packNibbles(uint8_t low4, uint8_t high4) {
+  return (uint8_t)((low4 & 0x0F) | ((high4 & 0x0F) << 4));
+}
+
+// Odczyt dolnych 4 bitów (0..15):
+uint8_t getFrameType (uint8_t packed) {
+  return (uint8_t)(packed & 0x0F);
+}
+
+// Odczyt górnych 4 bitów (0..15):
+uint8_t getFlags(uint8_t packed) {
+  return (uint8_t)((packed >> 4) & 0x0F);
+}
+
 
 // Prosty CRC-8 (wielomian 0x07 / SMBus)
 uint8_t calcCRC8(const uint8_t* data, size_t len) {
