@@ -7,7 +7,7 @@
 static constexpr uint8_t WIFI_CHANNEL = 1;
 static constexpr uint8_t EXPECTED_PAIRING_ID = 0x01;
 
-// Replace with the SENDER ESP32-S3's STA MAC address
+
 static uint8_t SENDER_MAC[6] = {0x28, 0x84, 0x85, 0xA2, 0xCE, 0x14};
 
 static constexpr uint8_t SOF_MARKER      = 0xAA;

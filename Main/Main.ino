@@ -7,7 +7,7 @@
 static constexpr bool IS_SENDER = true; // true = Controller/TX, false = Receiver/ACK
 static constexpr uint8_t WIFI_CHANNEL = 1;
 
-// Replace with the OTHER ESP32-S3's STA MAC address
+
 static uint8_t PEER_MAC[6] = {0x28, 0x84, 0x85, 0xA2, 0xD3, 0xCC};
 
 static constexpr uint8_t SOF_MARKER      = 0xAA;
@@ -18,12 +18,12 @@ static constexpr uint8_t  MAX_RETRIES    = 3;
 static constexpr uint32_t ACK_TIMEOUT_MS = 25; // Slightly safer than 15 ms over Wi-Fi
 static constexpr uint8_t BTN_PINS[4] = {12, 14, 17, 9};
 
-static constexpr uint8_t JOY_X_PIN = 4; // ADC1 pin
-static constexpr uint8_t JOY_Y_PIN = 5; // ADC1 pin
+static constexpr uint8_t JOY_X_PIN = 4;
+static constexpr uint8_t JOY_Y_PIN = 5; 
 
 static constexpr int JOY_RAW_MIN = 0;
 static constexpr int JOY_RAW_MAX = 4095;
-static constexpr int JOY_DEADZONE = 120; // Raw ADC counts around center
+static constexpr int JOY_DEADZONE = 280; 
 static constexpr int16_t JOY_OUT_MAX = 1000;
 
 int joyCenterX = 2048;
@@ -186,7 +186,7 @@ void readInputs(int16_t& jx, int16_t& jy, uint8_t& btnMask) {
   int rawX = analogRead(JOY_X_PIN);
   int rawY = analogRead(JOY_Y_PIN);
 
-  jx = mapAxis(rawX, joyCenterX);
+  jx = -mapAxis(rawX, joyCenterX);
   jy = -mapAxis(rawY, joyCenterY);
   Serial.printf("Joystick X: %d, Y: %d\n", jx, jy);
   btnMask = 0;
@@ -215,8 +215,6 @@ void setup() {
   while (!WiFi.STA.started()) {
     delay(50);
   }
-
-  Serial.println("STA MAC: " + WiFi.macAddress());
 
 
   if (esp_now_init() != ESP_OK) {
@@ -251,6 +249,8 @@ void loop() {
   int16_t jx, jy;
   uint8_t liveButtons;
   readInputs(jx, jy, liveButtons);
+Serial.printf("btn=0x%02X\n", liveButtons); // 0x01 btn1; 0x02 btn2; 0x04 btn3; 0x08 btn4
+
   latchedButtons |= liveButtons;
 
   uint32_t now = millis();
