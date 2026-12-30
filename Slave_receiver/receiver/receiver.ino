@@ -14,6 +14,11 @@ static constexpr uint8_t SOF_MARKER      = 0xAA;
 static constexpr uint8_t FRAME_TYPE_DATA = 0x01;
 static constexpr uint8_t FRAME_TYPE_ACK  = 0x02;
 
+static constexpr bool UNITY_STREAM_STATE = true; // true = clean STATE lines for Unity, false = debug prints
+static bool hasRxSeq = false;
+static uint16_t lastRxSeq = 0;
+
+
 struct __attribute__((packed)) DataFrame {
   uint8_t  sof;
   uint8_t  pairing_id;
@@ -142,27 +147,34 @@ void onDataRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len) {
   if (info == nullptr || data == nullptr) {
     return;
   }
-  if (len != static_cast<int>(sizeof(DataFrame))) {
-    return;
-  }
+  if (len == static_cast<int>(sizeof(DataFrame))) {
+    DataFrame rx{};
+    memcpy(&rx, data, sizeof(DataFrame));
+    uint8_t expectedCrc = calcCRC8(reinterpret_cast<const uint8_t*>(&rx), sizeof(DataFrame) - 1);
+    if (rx.sof != SOF_MARKER || getFrameType(rx.frame_type_and_flags) != FRAME_TYPE_DATA) {
+      return;
+    }
+    if (rx.crc8 != expectedCrc) {
+      sendAck(info->src_addr, rx.pairing_id, rx.seq_num, 1);
+      return;
+    }
 
-  DataFrame frame{};
-  memcpy(&frame, data, sizeof(DataFrame));
+    sendAck(info->src_addr, rx.pairing_id, rx.seq_num, 0);
 
-  if (frame.sof != SOF_MARKER) {
-    return;
-  }
-  if (frame.pairing_id != EXPECTED_PAIRING_ID) {
-    return;
-  }
-  if (getFrameType(frame.frame_type_and_flags) != FRAME_TYPE_DATA) {
-    return;
-  }
+    if (!IS_SENDER && (!hasRxSeq || rx.seq_num != lastRxSeq)) {
+      hasRxSeq = true;
+      lastRxSeq = rx.seq_num;
 
-  uint8_t expectedCrc = calcCRC8(reinterpret_cast<const uint8_t*>(&frame), sizeof(DataFrame) - 1);
-  bool crcOk = (frame.crc8 == expectedCrc);
-  pushRxEvent(info->src_addr, frame, crcOk);
-}
+      if (UNITY_STREAM_STATE) {
+        Serial.print("STATE,");
+        Serial.print(rx.joy_x);
+        Serial.print(',');
+        Serial.print(rx.joy_y);
+        Serial.print(',');
+        Serial.println(rx.buttons);
+      }
+    }
+  }
 
 void setup() {
   Serial.begin(115200);
@@ -172,7 +184,8 @@ void setup() {
   WiFi.setChannel(WIFI_CHANNEL);
   while (!WiFi.STA.started()) {
     delay(50);
-  }
+  } 
+
 
   Serial.println("ESP32-S3 Stop-and-Wait Receiver");
   Serial.println("Receiver STA MAC: " + WiFi.macAddress());
@@ -214,15 +227,17 @@ void loop() {
 
     if (isDuplicate) {
       rxDuplicateFrames++;
+      if (!UNITY_STREAM_STATE) {
       Serial.printf("RX seq=%u DUP (ack sent, dup=%lu)\n",
                     ev.frame.seq_num, static_cast<unsigned long>(rxDuplicateFrames));
+      }
       continue;
     }
 
     hasLastSeq = true;
     lastAcceptedSeq = ev.frame.seq_num;
     rxValidFrames++;
-
+    if (!UNITY_STREAM_STATE) {
     Serial.printf("RX seq=%u flags=0x%X joy=(%d, %d) btn=0x%02X valid=%lu acks=%lu\n",
                   ev.frame.seq_num,
                   getFlags(ev.frame.frame_type_and_flags),
@@ -231,5 +246,6 @@ void loop() {
                   ev.frame.buttons,
                   static_cast<unsigned long>(rxValidFrames),
                   static_cast<unsigned long>(acksSent));
+    }
   }
 }
